@@ -2,6 +2,15 @@ defmodule Mix.Tasks.Gettext.MergeTest do
   use ExUnit.Case
 
   import ExUnit.CaptureIO
+  import GettextTest.MixProjectHelpers, only: [create_test_mix_file: 2, in_project: 3]
+
+  setup_all do
+    # To suppress the `redefining module MyApp.MixProject` warnings
+    previous = Code.compiler_options()[:ignore_module_conflict]
+    Code.compiler_options(ignore_module_conflict: true)
+    on_exit(fn -> Code.compiler_options(ignore_module_conflict: previous) end)
+    :ok
+  end
 
   test "raises an error when if one of the files doesn't exist" do
     assert_raise Mix.Error, "No such file: foo.po", fn ->
@@ -138,6 +147,62 @@ defmodule Mix.Tasks.Gettext.MergeTest do
   end
 
   @tag :tmp_dir
+  test "uses :on_obsolete from the project config",
+       %{test: test, tmp_dir: tmp_dir} = context do
+    create_test_mix_file(context, on_obsolete: :mark_as_obsolete)
+    write_file(Path.join(tmp_dir, "priv/gettext/foo.pot"), "")
+
+    write_file(Path.join(tmp_dir, "priv/gettext/it/LC_MESSAGES/foo.po"), """
+    msgid "foo"
+    msgstr ""
+    """)
+
+    capture_io(fn ->
+      in_project(test, tmp_dir, fn _module -> run(["priv/gettext"]) end)
+    end)
+
+    assert File.read!(Path.join(tmp_dir, "priv/gettext/it/LC_MESSAGES/foo.po")) == """
+           #~ msgid "foo"
+           #~ msgstr ""
+           """
+  end
+
+  @tag :tmp_dir
+  test "--on-obsolete overrides :on_obsolete from the project config",
+       %{test: test, tmp_dir: tmp_dir} = context do
+    create_test_mix_file(context, on_obsolete: :mark_as_obsolete)
+    write_file(Path.join(tmp_dir, "priv/gettext/foo.pot"), "")
+
+    write_file(Path.join(tmp_dir, "priv/gettext/it/LC_MESSAGES/foo.po"), """
+    msgid "foo"
+    msgstr ""
+    """)
+
+    capture_io(fn ->
+      in_project(test, tmp_dir, fn _module ->
+        run(["priv/gettext", "--on-obsolete", "delete"])
+      end)
+    end)
+
+    assert File.read!(Path.join(tmp_dir, "priv/gettext/it/LC_MESSAGES/foo.po")) == ""
+  end
+
+  @tag :tmp_dir
+  test "validates :on_obsolete from the project config",
+       %{test: test, tmp_dir: tmp_dir} = context do
+    create_test_mix_file(context, on_obsolete: :invalid)
+    write_file(Path.join(tmp_dir, "priv/gettext/foo.pot"), "")
+    write_file(Path.join(tmp_dir, "priv/gettext/it/LC_MESSAGES/foo.po"), "")
+
+    expected_message =
+      "The :on_obsolete option must be :delete or :mark_as_obsolete, got: :invalid"
+
+    assert_raise Mix.Error, expected_message, fn ->
+      in_project(test, tmp_dir, fn _module -> run(["priv/gettext"]) end)
+    end
+  end
+
+  @tag :tmp_dir
   test "passing a dir and a --locale opt will update/create PO files in the locale dir",
        %{tmp_dir: tmp_dir} do
     write_file(Path.join(tmp_dir, "default.pot"), """
@@ -203,6 +268,61 @@ defmodule Mix.Tasks.Gettext.MergeTest do
     assert File.read!(Path.join(tmp_dir, "it/LC_MESSAGES/default.po")) == """
            #, fuzzy
            #| msgid "Hello World"
+           msgid "Hello Worlds"
+           msgstr ""
+           """
+  end
+
+  @tag :tmp_dir
+  test "uses :store_previous_message_on_fuzzy_match from the project config",
+       %{test: test, tmp_dir: tmp_dir} = context do
+    create_test_mix_file(context, store_previous_message_on_fuzzy_match: true)
+
+    write_file(Path.join(tmp_dir, "priv/gettext/default.pot"), """
+    msgid "Hello Worlds"
+    msgstr ""
+    """)
+
+    write_file(Path.join(tmp_dir, "priv/gettext/it/LC_MESSAGES/default.po"), """
+    msgid "Hello World"
+    msgstr ""
+    """)
+
+    capture_io(fn ->
+      in_project(test, tmp_dir, fn _module -> run(["priv/gettext"]) end)
+    end)
+
+    assert File.read!(Path.join(tmp_dir, "priv/gettext/it/LC_MESSAGES/default.po")) == """
+           #, fuzzy
+           #| msgid "Hello World"
+           msgid "Hello Worlds"
+           msgstr ""
+           """
+  end
+
+  @tag :tmp_dir
+  test "--no-store-previous-message-on-fuzzy-match overrides the project config",
+       %{test: test, tmp_dir: tmp_dir} = context do
+    create_test_mix_file(context, store_previous_message_on_fuzzy_match: true)
+
+    write_file(Path.join(tmp_dir, "priv/gettext/default.pot"), """
+    msgid "Hello Worlds"
+    msgstr ""
+    """)
+
+    write_file(Path.join(tmp_dir, "priv/gettext/it/LC_MESSAGES/default.po"), """
+    msgid "Hello World"
+    msgstr ""
+    """)
+
+    capture_io(fn ->
+      in_project(test, tmp_dir, fn _module ->
+        run(["priv/gettext", "--no-store-previous-message-on-fuzzy-match"])
+      end)
+    end)
+
+    assert File.read!(Path.join(tmp_dir, "priv/gettext/it/LC_MESSAGES/default.po")) == """
+           #, fuzzy
            msgid "Hello Worlds"
            msgstr ""
            """
