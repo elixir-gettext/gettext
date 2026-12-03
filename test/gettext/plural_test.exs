@@ -1,11 +1,42 @@
 defmodule Gettext.PluralTest do
   use ExUnit.Case, async: true
 
+  import ExUnit.CaptureIO
   import Gettext.Plural, only: [nplurals: 1, plural: 2]
 
+  alias Expo.Messages
   alias Gettext.Plural.UnknownLocaleError
 
   doctest Gettext.Plural
+
+  describe "plural_info/3 with a Plural-Forms header with only nplurals=<int>" do
+    test "warns pointing at the file of the messages" do
+      messages = %Messages{
+        file: "priv/gettext/en/LC_MESSAGES/default.po",
+        headers: [~s(Plural-Forms: nplurals=3)],
+        messages: []
+      }
+
+      stderr =
+        capture_io(:stderr, fn ->
+          assert Gettext.Plural.plural_info("en", messages, Gettext.Plural) == {"en", 3}
+        end)
+
+      assert stderr =~ ~s(Plural-Forms headers in the form "nplurals=<int>")
+      assert stderr =~ messages.file
+    end
+
+    test "warns when the messages have no file" do
+      messages = %Messages{headers: [~s(Plural-Forms: nplurals=3)], messages: []}
+
+      stderr =
+        capture_io(:stderr, fn ->
+          assert Gettext.Plural.plural_info("en", messages, Gettext.Plural) == {"en", 3}
+        end)
+
+      assert stderr =~ ~s(Plural-Forms headers in the form "nplurals=<int>")
+    end
+  end
 
   test "x_* locales are pluralized like x except for exceptions" do
     assert nplurals("en") == nplurals("en_GB")

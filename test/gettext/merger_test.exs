@@ -469,6 +469,7 @@ defmodule Gettext.MergerTest do
 
     test "if there's a Plural-Forms header with only nplurals=<int>, it's used but deprecated" do
       old_po = %Messages{
+        file: "priv/gettext/en/LC_MESSAGES/default.po",
         headers: [~s(Plural-Forms: nplurals=3)],
         messages: []
       }
@@ -493,6 +494,7 @@ defmodule Gettext.MergerTest do
         end)
 
       assert stderr =~ ~s(Plural-Forms headers in the form "nplurals=<int>")
+      assert stderr =~ old_po.file
     end
 
     test "custom flags defined by :custom_flag_to_keep config are kept" do
