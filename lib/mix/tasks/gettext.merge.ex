@@ -93,7 +93,10 @@ defmodule Mix.Tasks.Gettext.Merge do
       option can only be given when a single argument is passed to the task
       (a directory).
 
-    * `--no-fuzzy` - don't perform fuzzy matching when merging files.
+    * `--no-fuzzy` - don't perform fuzzy matching when merging files. Overrides
+      the global `:fuzzy` option (see the docs for `Gettext` for more information
+      on this option). Pass `--fuzzy` to perform fuzzy matching when that option
+      is `false`.
 
     * `--fuzzy-threshold` - a float between `0` and `1` which represents the
       minimum Jaro distance needed for two messages to be considered a fuzzy
@@ -310,7 +313,7 @@ defmodule Mix.Tasks.Gettext.Merge do
         :store_previous_message_on_fuzzy_match
       ])
       |> Keyword.put_new(:store_previous_message_on_fuzzy_match, false)
-      |> Keyword.put_new(:fuzzy, true)
+      |> Keyword.put_new_lazy(:fuzzy, fn -> gettext_config[:fuzzy] != false end)
       |> Keyword.put_new_lazy(:fuzzy_threshold, fn ->
         gettext_config[:fuzzy_threshold] || @default_fuzzy_threshold
       end)

@@ -2,6 +2,7 @@ defmodule Mix.Tasks.Gettext.MergeTest do
   use ExUnit.Case
 
   import ExUnit.CaptureIO
+  import GettextTest.MixProjectHelpers, only: [create_test_mix_file: 2, in_project: 3]
 
   test "raises an error when if one of the files doesn't exist" do
     assert_raise Mix.Error, "No such file: foo.po", fn ->
@@ -208,6 +209,60 @@ defmodule Mix.Tasks.Gettext.MergeTest do
            """
   end
 
+  describe "the :fuzzy project option" do
+    @describetag :tmp_dir
+
+    setup %{tmp_dir: tmp_dir} do
+      # To suppress the `redefining module MyApp.MixProject` warnings
+      previous = Code.compiler_options()[:ignore_module_conflict]
+      Code.compiler_options(ignore_module_conflict: true)
+      on_exit(fn -> Code.compiler_options(ignore_module_conflict: previous) end)
+
+      dir = Path.join(tmp_dir, "priv/gettext")
+      po_file = Path.join(dir, "it/LC_MESSAGES/default.po")
+
+      write_file(Path.join(dir, "default.pot"), """
+      msgid "Hello Worlds"
+      msgstr ""
+      """)
+
+      write_file(po_file, """
+      msgid "Hello World"
+      msgstr "Ciao Mondo"
+      """)
+
+      %{dir: dir, po_file: po_file}
+    end
+
+    test "fuzzy: false disables fuzzy matching", %{dir: dir, po_file: po_file} = context do
+      run_in_project(context, [fuzzy: false], [dir])
+
+      assert File.read!(po_file) == """
+             msgid "Hello Worlds"
+             msgstr ""
+             """
+    end
+
+    test "--fuzzy overrides fuzzy: false", %{dir: dir, po_file: po_file} = context do
+      run_in_project(context, [fuzzy: false], [dir, "--fuzzy"])
+
+      assert File.read!(po_file) == """
+             #, fuzzy
+             msgid "Hello Worlds"
+             msgstr "Ciao Mondo"
+             """
+    end
+
+    test "--no-fuzzy overrides fuzzy: true", %{dir: dir, po_file: po_file} = context do
+      run_in_project(context, [fuzzy: true], [dir, "--no-fuzzy"])
+
+      assert File.read!(po_file) == """
+             msgid "Hello Worlds"
+             msgstr ""
+             """
+    end
+  end
+
   @tag :tmp_dir
   test "passing a dir and a --locale opt will update/create PO files in the locale dir with custom plural forms",
        %{tmp_dir: tmp_dir} do
@@ -376,5 +431,10 @@ defmodule Mix.Tasks.Gettext.MergeTest do
 
   defp run(args) do
     Mix.Tasks.Gettext.Merge.run(args)
+  end
+
+  defp run_in_project(%{test: test, tmp_dir: tmp_dir} = context, gettext_config, args) do
+    create_test_mix_file(context, gettext_config)
+    capture_io(fn -> in_project(test, tmp_dir, fn _module -> run(args) end) end)
   end
 end

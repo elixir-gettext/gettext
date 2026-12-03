@@ -584,6 +584,10 @@ defmodule Gettext do
 
   The following is a list of the supported configuration options:
 
+    * `:fuzzy` - a boolean that controls whether `mix gettext.merge` performs
+      fuzzy matching. Set it to `false` to never fuzzy match. The `--fuzzy` and
+      `--no-fuzzy` flags of the task override it. Defaults to `true`.
+
     * `:fuzzy_threshold` - the default threshold for the Jaro distance measuring
       the similarity of messages. Look at the documentation for the `mix
       gettext.merge` task (`Mix.Tasks.Gettext.Merge`) for more information on
