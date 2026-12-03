@@ -617,13 +617,10 @@ defmodule Gettext do
       *Note*: this option also supports `true` and `false` for backwards compatibility,
       but these values are deprecated as of v0.21.0.
 
-    * `:on_obsolete` - controls what happens when obsolete messages are found.
-      If `:mark_as_obsolete`, messages are kept and marked as obsolete.
-      If `:delete`, obsolete messages are deleted. Defaults to `:delete`.
-
-    * `:store_previous_message_on_fuzzy_match` - a boolean that controls
-      whether to store the previous message text in case of a fuzzy match.
-      Defaults to `false`.
+  What happens to obsolete messages, and whether the previous message text is
+  stored on a fuzzy match, are not project options. Pass `--on-obsolete` and
+  `--store-previous-message-on-fuzzy-match` to `mix gettext.merge` instead (see
+  `Mix.Tasks.Gettext.Merge`).
 
   """
 

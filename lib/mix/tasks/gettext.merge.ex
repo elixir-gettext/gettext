@@ -112,12 +112,9 @@ defmodule Mix.Tasks.Gettext.Merge do
     * `--on-obsolete` - controls what happens when **obsolete** messages are found.
       If `mark_as_obsolete`, messages are kept and marked as obsolete.
       If `delete`, obsolete messages are deleted. Defaults to `delete`.
-      Overrides the global `:on_obsolete` option (see the docs for `Gettext`).
 
     * `--store-previous-message-on-fuzzy-match` - controls if the previous
-      messages are recorded on fuzzy matches. Is off by default. Overrides the
-      global `:store_previous_message_on_fuzzy_match` option (see the docs for
-      `Gettext`).
+      messages are recorded on fuzzy matches. Is off by default.
 
   """
 
@@ -312,30 +309,17 @@ defmodule Mix.Tasks.Gettext.Merge do
         :on_obsolete,
         :store_previous_message_on_fuzzy_match
       ])
-      |> Keyword.put_new_lazy(:store_previous_message_on_fuzzy_match, fn ->
-        Keyword.get(gettext_config, :store_previous_message_on_fuzzy_match, false)
-      end)
+      |> Keyword.put_new(:store_previous_message_on_fuzzy_match, false)
       |> Keyword.put_new(:fuzzy, true)
       |> Keyword.put_new_lazy(:fuzzy_threshold, fn ->
         gettext_config[:fuzzy_threshold] || @default_fuzzy_threshold
       end)
-      |> Keyword.update(
-        :on_obsolete,
-        Keyword.get(gettext_config, :on_obsolete, :delete),
-        &cast_on_obsolete/1
-      )
+      |> Keyword.update(:on_obsolete, :delete, &cast_on_obsolete/1)
 
     threshold = opts[:fuzzy_threshold]
 
     unless threshold >= 0.0 and threshold <= 1.0 do
       Mix.raise("The :fuzzy_threshold option must be a float >= 0.0 and <= 1.0")
-    end
-
-    if opts[:on_obsolete] not in [:delete, :mark_as_obsolete] do
-      Mix.raise(
-        "The :on_obsolete option must be :delete or :mark_as_obsolete, " <>
-          "got: #{inspect(opts[:on_obsolete])}"
-      )
     end
 
     opts
