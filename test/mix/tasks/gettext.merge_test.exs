@@ -329,6 +329,17 @@ defmodule Mix.Tasks.Gettext.MergeTest do
   end
 
   @tag :tmp_dir
+  test "passing just a dir with no locales does nothing, even with a malformed POT file",
+       %{tmp_dir: tmp_dir} do
+    write_file(Path.join(tmp_dir, "foo.pot"), "msgid \"foo")
+
+    output = capture_io(fn -> run([tmp_dir]) end)
+
+    assert output == ""
+    assert File.ls!(tmp_dir) == ["foo.pot"]
+  end
+
+  @tag :tmp_dir
   test "non-existing locale/LC_MESSAGES directories are created", %{tmp_dir: tmp_dir} do
     write_file(Path.join(tmp_dir, "foo.pot"), """
     msgid "foo"
