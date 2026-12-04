@@ -512,10 +512,14 @@ defmodule Gettext.ExtractorTest do
     # and Logger's newline. Anchoring on "\n" would fail in a TTY.
     assert capture_log(fn ->
              Code.compile_string(code, Path.join(File.cwd!(), "foo.ex"))
+             [{_path, {:changed, contents}}] = Extractor.pot_files(:test_conflicting_plural, [])
+             contents = IO.iodata_to_binary(contents)
+             assert contents =~ ~s(msgid_plural "%{count} errors")
+             refute contents =~ "multiple errors"
            end) =~
              """
              Plural message for 'one error' is not matching:
-             Using 'multiple errors' instead of '%{count} errors'.
+             Using '%{count} errors' instead of 'multiple errors'.
              References: foo.ex:9, foo.ex:10\
              """
   after

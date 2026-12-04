@@ -90,7 +90,7 @@ defmodule Gettext.ExtractorAgent do
     if IO.iodata_to_binary(message_1.msgid_plural) != IO.iodata_to_binary(message_2.msgid_plural) do
       Logger.warning("""
       Plural message for '#{IO.iodata_to_binary(message_1.msgid)}' is not matching:
-      Using '#{IO.iodata_to_binary(message_2.msgid_plural)}' instead of '#{IO.iodata_to_binary(message_1.msgid_plural)}'.
+      Using '#{IO.iodata_to_binary(message_1.msgid_plural)}' instead of '#{IO.iodata_to_binary(message_2.msgid_plural)}'.
       References: #{dump_references(message_1.references ++ message_2.references)}\
       """)
     end
