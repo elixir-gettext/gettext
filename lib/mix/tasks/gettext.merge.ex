@@ -186,6 +186,8 @@ defmodule Mix.Tasks.Gettext.Merge do
     end
   end
 
+  defp merge_locale_dirs(_pot_dir, [] = _locales, _opts, _gettext_config), do: :ok
+
   # Each POT file is parsed once and shared by all locales.
   defp merge_locale_dirs(pot_dir, locales, opts, gettext_config) do
     pots =
