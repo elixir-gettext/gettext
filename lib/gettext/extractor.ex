@@ -613,6 +613,12 @@ defmodule Gettext.Extractor do
   defp protected?(%{references: []}, _pattern),
     do: false
 
-  defp protected?(%{references: refs}, pattern),
-    do: refs |> List.flatten() |> Enum.any?(fn {path, _} -> Regex.match?(pattern, path) end)
+  defp protected?(%{references: refs}, pattern) do
+    refs
+    |> List.flatten()
+    |> Enum.any?(fn
+      {path, _line} -> Regex.match?(pattern, path)
+      path -> Regex.match?(pattern, path)
+    end)
+  end
 end
