@@ -253,9 +253,9 @@ defmodule Gettext.Plural do
   # Default implementation of the init/1 callback, in case the user uses
   # Gettext.Plural as their plural forms module.
   @doc false
-  def init(context)
+  def init(context), do: init(context, nil)
 
-  def init(%{locale: locale, plural_forms_header: plural_forms_header}) do
+  defp init(%{locale: locale, plural_forms_header: plural_forms_header}, file) do
     case Expo.PluralForms.parse(plural_forms_header) do
       {:ok, plural_forms} ->
         {locale, plural_forms}
@@ -279,14 +279,16 @@ defmodule Gettext.Plural do
         # TODO: remove this in v0.24.0
         with "nplurals=" <> rest <- String.trim(plural_forms_header),
              {plural_forms, _rest} <- Integer.parse(rest) do
-          IO.warn("""
+          warning = """
           Plural-Forms headers in the form "nplurals=<int>" (without the "plural=<rule>" part \
           following) are invalid and support for them will be removed in future Gettext \
           versions. Make sure to use a complete Plural-Forms header, which also specifies \
           the pluralization rules, or remove the Plural-Forms header completely. If you \
           do the latter, Gettext will use its built-in pluralization rules for the languages \
           it knows about (see Gettext.Plural).#{message_about_header}\
-          """)
+          """
+
+          if file, do: IO.warn(warning, file: file), else: IO.warn(warning)
 
           {locale, plural_forms}
         else
@@ -295,7 +297,7 @@ defmodule Gettext.Plural do
     end
   end
 
-  def init(%{locale: locale}), do: locale
+  defp init(%{locale: locale}, _file), do: locale
 
   # Number of plural forms.
 
@@ -371,7 +373,11 @@ defmodule Gettext.Plural do
           plural_forms -> %{locale: locale, plural_forms_header: plural_forms}
         end
 
-      plural_mod.init(pluralization_context)
+      if plural_mod == __MODULE__ do
+        init(pluralization_context, messages_struct.file)
+      else
+        plural_mod.init(pluralization_context)
+      end
     else
       locale
     end

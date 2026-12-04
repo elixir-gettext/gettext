@@ -561,7 +561,8 @@ defmodule Gettext.BackendTest do
 
       assert T.lngettext("it", "default", nil, "One new email", "%{count} new emails", 1, %{})
 
-      assert_received {:plural_context, %{plural_forms_header: "nplurals=2; plural=(n != 1);"}}
+      assert_received {:plural_context, context}
+      assert context == %{locale: "it", plural_forms_header: "nplurals=2; plural=(n != 1);"}
     end
 
     test "supports a custom Gettext.Plural module from app environment" do
