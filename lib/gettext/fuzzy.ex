@@ -46,6 +46,12 @@ defmodule Gettext.Fuzzy do
   the first of them is returned.
   """
   @spec find_match(candidates, key, float) :: Message.t() | nil
+  def find_match(candidates, key, threshold)
+
+  def find_match([], _key, _threshold) do
+    nil
+  end
+
   def find_match(candidates, {_msgctxt, msgid} = key, threshold) do
     {size, counts} = count_graphemes(msgid)
     # A candidate that lacks a frequent grapheme loses the most, so checking
