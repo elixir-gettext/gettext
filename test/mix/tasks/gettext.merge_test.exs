@@ -241,6 +241,43 @@ defmodule Mix.Tasks.Gettext.MergeTest do
   end
 
   @tag :tmp_dir
+  test "passing a dir and a --locale opt will create PO files with as many plural forms as the custom plural forms header",
+       %{tmp_dir: tmp_dir} do
+    write_file(Path.join(tmp_dir, "new.pot"), """
+    msgid "item"
+    msgid_plural "items"
+    msgstr[0] ""
+    msgstr[1] ""
+    """)
+
+    output =
+      capture_io(fn ->
+        run([
+          tmp_dir,
+          "--locale",
+          "it",
+          "--plural-forms-header",
+          "nplurals=3; plural=n==1 ? 0 : n==2 ? 1 : 2;"
+        ])
+      end)
+
+    assert output =~ ~r{Wrote .*/it/LC_MESSAGES/new.po}
+
+    assert File.read!(Path.join(tmp_dir, "it/LC_MESSAGES/new.po")) =~ ~S"""
+           msgid ""
+           msgstr ""
+           "Language: it\n"
+           "Plural-Forms: nplurals=3; plural=n==1 ? 0 : n==2 ? 1 : 2;\n"
+
+           msgid "item"
+           msgid_plural "items"
+           msgstr[0] ""
+           msgstr[1] ""
+           msgstr[2] ""
+           """
+  end
+
+  @tag :tmp_dir
   test "passing a dir and a --locale opt will update/create PO files in the locale dir with app env plural forms",
        %{tmp_dir: tmp_dir} do
     Application.put_env(:gettext, :plural_forms, GettextTest.CustomPlural)
