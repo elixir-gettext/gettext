@@ -219,7 +219,15 @@ defmodule Gettext.Merger do
   """
   def new_po_file(po_file, pot_file, locale, opts) when is_binary(locale) and is_list(opts) do
     pot = PO.parse_file!(pot_file)
-    opts = put_plural_forms_opt(opts, pot, locale)
+
+    opts =
+      with header when is_binary(header) <- opts[:plural_forms_header],
+           {:ok, %{nplurals: count}} when count > 0 <- Expo.PluralForms.parse(header) do
+        Keyword.put_new(opts, :plural_forms, count)
+      else
+        _ -> put_plural_forms_opt(opts, pot, locale)
+      end
+
     plural_forms = Keyword.fetch!(opts, :plural_forms)
     plural_forms_header = Keyword.fetch!(opts, :plural_forms_header)
 

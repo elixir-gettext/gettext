@@ -640,6 +640,58 @@ defmodule Gettext.MergerTest do
     assert context_message.msgid == ["with context"]
   end
 
+  @tag :tmp_dir
+  test "new_po_file/4 keeps an explicit :plural_forms over the nplurals in :plural_forms_header",
+       %{tmp_dir: tmp_dir} do
+    pot_path = Path.join(tmp_dir, "new_po_file.pot")
+    new_po_path = Path.join(tmp_dir, "it/LC_MESSAGES/new_po_file.po")
+
+    write_file(pot_path, """
+    msgid "plural"
+    msgid_plural "plurals"
+    msgstr[0] ""
+    msgstr[1] ""
+    """)
+
+    opts = [plural_forms: 1, plural_forms_header: "nplurals=3; plural=n==1 ? 0 : n==2 ? 1 : 2;"]
+    {new_po, _stats} = Merger.new_po_file(new_po_path, pot_path, "it", opts ++ @opts)
+
+    assert new_po.headers == [
+             "",
+             "Language: it\n",
+             "Plural-Forms: nplurals=3; plural=n==1 ? 0 : n==2 ? 1 : 2;\n"
+           ]
+
+    assert [%Message.Plural{} = plural_message] = new_po.messages
+    assert plural_message.msgstr == %{0 => [""]}
+  end
+
+  @tag :tmp_dir
+  test "new_po_file/4 uses the locale's plural forms when :plural_forms_header can't be parsed",
+       %{tmp_dir: tmp_dir} do
+    pot_path = Path.join(tmp_dir, "new_po_file.pot")
+    new_po_path = Path.join(tmp_dir, "it/LC_MESSAGES/new_po_file.po")
+
+    write_file(pot_path, """
+    msgid "plural"
+    msgid_plural "plurals"
+    msgstr[0] ""
+    msgstr[1] ""
+    """)
+
+    opts = [plural_forms_header: "nplurals=3; plural=n==0 ? 0 : n > 1;"]
+    {new_po, _stats} = Merger.new_po_file(new_po_path, pot_path, "it", opts ++ @opts)
+
+    assert new_po.headers == [
+             "",
+             "Language: it\n",
+             "Plural-Forms: nplurals=3; plural=n==0 ? 0 : n > 1;\n"
+           ]
+
+    assert [%Message.Plural{} = plural_message] = new_po.messages
+    assert plural_message.msgstr == %{0 => [""], 1 => [""]}
+  end
+
   defp write_file(path, contents) do
     path |> Path.dirname() |> File.mkdir_p!()
     File.write!(path, contents)
