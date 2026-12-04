@@ -444,6 +444,51 @@ defmodule Gettext.MergerTest do
       assert new_message.msgctxt == "context"
     end
 
+    test "fuzzy matching preserves the scorer's handling of malformed UTF-8" do
+      for {old, new, translation} <- [
+            {[<<255>>], "z", [""]},
+            {["z"], <<255>>, [""]},
+            {["abc", <<255>>], "abc", ["translation"]},
+            {[<<255>>], <<255>>, ["translation"]},
+            {[<<255>>], "", [""]},
+            {[""], <<255>>, [""]}
+          ],
+          prefix <- [[], ["a!"]] do
+        old_po = %Messages{
+          messages:
+            Enum.with_index(old, fn text, i ->
+              %Message.Singular{msgctxt: [to_string(i)], msgid: [text], msgstr: ["translation"]}
+            end)
+        }
+
+        new_pot = %Messages{
+          messages: Enum.map(prefix ++ [new], &%Message.Singular{msgctxt: ["new"], msgid: [&1]})
+        }
+
+        # Older scorers accept malformed bytes; newer ones may raise, except
+        # for their equality/empty fast paths. Preserve the platform's behavior.
+        expected =
+          try do
+            for text <- prefix ++ [new], previous <- old, do: String.jaro_distance(previous, text)
+
+            :ok
+          rescue
+            error -> {:error, error.__struct__}
+          end
+
+        merge = fn -> Merger.merge(old_po, new_pot, "en", @opts, @gettext_config) end
+
+        case expected do
+          :ok ->
+            {po, _stats} = merge.()
+            assert List.last(po.messages).msgstr == translation
+
+          {:error, exception} ->
+            assert_raise exception, merge
+        end
+      end
+    end
+
     test "if there's a Plural-Forms header, it's used to determine number of plural forms" do
       old_po = %Messages{
         headers: [~s(Plural-Forms: nplurals=3;plural=n>1;)],
