@@ -633,7 +633,7 @@ defmodule Gettext.Compiler do
          %Message.Singular{} = message,
          singular_fun,
          _plural_fun,
-         _file,
+         file,
          _pluralization,
          interpolation_module
        ) do
@@ -648,6 +648,8 @@ defmodule Gettext.Compiler do
         nil
 
       _ ->
+        warn_if_unknown_bindings(interpolation_module, file, message, [msgid], [{:msgstr, msgstr}])
+
         quote do
           Kernel.unquote(kind)(
             unquote(singular_fun)(unquote(msgctxt), unquote(msgid), bindings)
@@ -685,6 +687,9 @@ defmodule Gettext.Compiler do
     # function clause. The reason we do this is the same as for the
     # `%Message.Singular{}` clause.
     unless Enum.any?(msgstr, &match?({_form, ""}, &1)) do
+      forms = Enum.map(msgstr, fn {form, str} -> {{:msgstr, form}, str} end)
+      warn_if_unknown_bindings(interpolation_module, file, message, [msgid, msgid_plural], forms)
+
       # We use flat_map here because clauses can only be defined in blocks,
       # so when quoted they are a list.
       clauses =
@@ -776,6 +781,42 @@ defmodule Gettext.Compiler do
       end
     end)
   end
+
+  # Source strings without bindings are keys or rely on bindings that only some
+  # translations use, so their translations are not checked. What counts as a
+  # binding depends on the interpolation syntax, and Gettext.Interpolation cannot
+  # list them, so only the default interpolation is checked.
+  defp warn_if_unknown_bindings(Gettext.Interpolation.Default, file, message, sources, msgstrs) do
+    known = Enum.flat_map(sources, &Gettext.Interpolation.Default.keys/1)
+
+    # Plural messages are always interpolated with a count binding.
+    {allowed, where} =
+      case message do
+        %Message.Singular{} -> {known, "the msgid"}
+        %Message.Plural{} -> {[:count | known], "the msgid or msgid_plural"}
+      end
+
+    for {block, msgstr} <- msgstrs,
+        known != [],
+        unknown = Gettext.Interpolation.Default.keys(msgstr) -- allowed,
+        unknown != [] do
+      IO.warn(
+        "#{block_name(block)} uses bindings that are not in #{where}: " <>
+          Enum.map_join(unknown, ", ", &"%{#{&1}}"),
+        file: file,
+        line: Message.source_line_number(message, block)
+      )
+    end
+
+    :ok
+  end
+
+  defp warn_if_unknown_bindings(_interpolation_module, _file, _message, _sources, _msgstrs) do
+    :ok
+  end
+
+  defp block_name(:msgstr), do: "msgstr"
+  defp block_name({:msgstr, form}), do: "msgstr[#{form}]"
 
   defp block(contents) when is_list(contents) do
     {:__block__, [], contents}

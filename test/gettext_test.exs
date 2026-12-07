@@ -288,6 +288,30 @@ defmodule GettextTest do
            ) == {:ok, "quack Ciao mondo %{} quack"}
   end
 
+  @tag :tmp_dir
+  test "does not warn about bindings in translations with a custom interpolator",
+       %{tmp_dir: tmp_dir} do
+    po_file = Path.join(tmp_dir, "it/LC_MESSAGES/default.po")
+    File.mkdir_p!(Path.dirname(po_file))
+    File.write!(po_file, ~s(msgid "Hello %{name}"\nmsgstr "Ciao %{nmae}"\n))
+
+    {_result, diagnostics} =
+      Code.with_diagnostics(fn ->
+        Code.compile_quoted(
+          quote do
+            defmodule GettextTest.TranslatorWithDuckInterpolatorAndTypo do
+              use Gettext.Backend,
+                otp_app: :test_application,
+                interpolation: GettextTest.TranslatorWithDuckInterpolator.Interpolator,
+                priv: unquote(tmp_dir)
+            end
+          end
+        )
+      end)
+
+    assert diagnostics == []
+  end
+
   test "use Gettext for defining backends is deprecated" do
     stderr =
       capture_io(:stderr, fn ->

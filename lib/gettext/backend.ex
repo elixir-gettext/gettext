@@ -106,6 +106,11 @@ defmodule Gettext.Backend do
         bindings: [:colour],
       }
 
+  With the default interpolation, `Gettext.Interpolation.Default`, a typo like
+  this one is also reported when the backend is compiled: if the `msgid` (or
+  `msgid_plural`) has bindings, the compiler warns about a binding in the
+  translation that is not one of them.
+
   The return value of the `c:handle_missing_bindings/2` callback is used as the
   translated string that the message macros and functions return.
 

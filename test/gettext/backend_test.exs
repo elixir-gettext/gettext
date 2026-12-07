@@ -218,6 +218,89 @@ defmodule Gettext.BackendTest do
     end
   end
 
+  describe "bindings in translations that the source strings do not have" do
+    @tag :tmp_dir
+    test "warns about bindings in a msgstr that the msgid does not have", %{tmp_dir: tmp_dir} do
+      # Serial: parallel compilation only works inside Kernel.ParallelCompiler.
+      {backend, po_file, warnings} =
+        compile_backend(
+          tmp_dir,
+          ~S"""
+          msgid "Hello %{name}"
+          msgstr "Ciao %{nmae}"
+
+          msgid "Bye %{name}, see you %{when}"
+          msgstr "Ciao %{name}"
+          """,
+          split_module_by: [:locale],
+          split_module_compilation: :serial
+        )
+
+      assert warnings == [{po_file, 2, "msgstr uses bindings that are not in the msgid: %{nmae}"}]
+
+      assert backend.lgettext("it", "default", nil, "Hello %{name}", %{name: "Jane"}) ==
+               {:missing_bindings, "Ciao %{nmae}", [:nmae]}
+    end
+
+    @tag :tmp_dir
+    test "warns about bindings in a plural form that the source strings do not have",
+         %{tmp_dir: tmp_dir} do
+      {_backend, po_file, warnings} =
+        compile_backend(tmp_dir, ~S"""
+        msgid "One new email"
+        msgid_plural "%{count} new emails from %{sender}"
+        msgstr[0] "Una nuova email da %{sender}"
+        msgstr[1] "%{count} nuove email da %{sendr} per %{nmae}"
+
+        msgid "One file in %{folder}"
+        msgid_plural "Some files in %{folder}"
+        msgstr[0] "Un file in %{folder}"
+        msgstr[1] "%{count} file in %{folder}"
+        """)
+
+      assert warnings == [
+               {po_file, 4,
+                "msgstr[1] uses bindings that are not in the msgid or msgid_plural: " <>
+                  "%{sendr}, %{nmae}"}
+             ]
+    end
+
+    @tag :tmp_dir
+    test "does not warn when the source strings have no bindings", %{tmp_dir: tmp_dir} do
+      {_backend, _po_file, warnings} =
+        compile_backend(tmp_dir, ~S"""
+        msgid "user.greeting"
+        msgstr "Ciao %{name}"
+
+        msgid "One photo"
+        msgid_plural "Some photos"
+        msgstr[0] "Una foto di %{name}"
+        msgstr[1] "%{count} foto di %{name}"
+        """)
+
+      assert warnings == []
+    end
+
+    @tag :tmp_dir
+    test "does not warn about translations that are not compiled", %{tmp_dir: tmp_dir} do
+      {_backend, _po_file, warnings} =
+        compile_backend(tmp_dir, ~S"""
+        msgid "Hello %{name}"
+        msgstr ""
+
+        msgid "One new email for %{name}"
+        msgid_plural "%{count} new emails for %{name}"
+        msgstr[0] ""
+        msgstr[1] "%{count} nuove email per %{nmae}"
+
+        #~ msgid "Bye %{name}"
+        #~ msgstr "Ciao %{nmae}"
+        """)
+
+      assert warnings == []
+    end
+  end
+
   describe "__gettext__/1 (generated)" do
     test "with :priv returns the directory where messages are stored" do
       assert Backend.__gettext__(:priv) == "test/fixtures/single_messages"
@@ -631,5 +714,35 @@ defmodule Gettext.BackendTest do
                      ])
                    end
     end
+  end
+
+  # Compiles a backend over an "it" PO file and returns its warnings as
+  # {file, line, message} instead of printing them.
+  defp compile_backend(tmp_dir, po_contents, backend_opts \\ []) do
+    po_file = Path.join(tmp_dir, "it/LC_MESSAGES/default.po")
+    File.mkdir_p!(Path.dirname(po_file))
+    File.write!(po_file, po_contents)
+
+    backend = Module.concat(__MODULE__, "Backend#{System.unique_integer([:positive])}")
+    backend_opts = [otp_app: :test_application, priv: tmp_dir] ++ backend_opts
+
+    {_result, diagnostics} =
+      Code.with_diagnostics(fn ->
+        Code.compile_quoted(
+          quote do
+            defmodule unquote(backend) do
+              use Gettext.Backend, unquote(backend_opts)
+            end
+          end
+        )
+      end)
+
+    # The position is a {line, column} tuple when the diagnostic has a column.
+    warnings =
+      for %{file: file, position: position, message: message} <- diagnostics do
+        {file, if(is_tuple(position), do: elem(position, 0), else: position), message}
+      end
+
+    {backend, po_file, warnings}
   end
 end
