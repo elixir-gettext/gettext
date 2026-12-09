@@ -77,6 +77,15 @@ defmodule Gettext.Merger do
 
     old = Map.new(old, &{Message.key(&1), &1})
 
+    # Preparing the candidates takes a pass over all the old messages, so we
+    # only do it when there is a message without an exact match.
+    candidates =
+      if fuzzy? and not Enum.all?(new, &is_map_key(old, Message.key(&1))) do
+        Fuzzy.candidates(old)
+      else
+        []
+      end
+
     {messages, {stats, unused}} =
       Enum.map_reduce(new, {stats, _unused = old}, fn message, {stats_acc, unused} ->
         key = Message.key(message)
@@ -90,7 +99,7 @@ defmodule Gettext.Merger do
              {stats, Map.delete(unused, key)}}
 
           :error when fuzzy? ->
-            case maybe_merge_fuzzy(message, old, key, fuzzy_threshold) do
+            case maybe_merge_fuzzy(message, candidates, key, fuzzy_threshold) do
               {:matched, match, fuzzy_merged} ->
                 stats_acc = update_in(stats_acc.fuzzy_matches, &(&1 + 1))
                 unused = Map.delete(unused, Message.key(match))
@@ -142,28 +151,11 @@ defmodule Gettext.Merger do
     message
   end
 
-  defp maybe_merge_fuzzy(message, old, key, fuzzy_threshold) do
-    if matched = find_fuzzy_match(old, key, fuzzy_threshold) do
+  defp maybe_merge_fuzzy(message, candidates, key, fuzzy_threshold) do
+    if matched = Fuzzy.find_match(candidates, key, fuzzy_threshold) do
       {:matched, matched, Fuzzy.merge(message, matched)}
     else
       :nomatch
-    end
-  end
-
-  defp find_fuzzy_match(messages, key, threshold) do
-    matcher = Fuzzy.matcher(threshold)
-
-    candidates =
-      for {k, message} <- messages,
-          match = matcher.(k, key),
-          match != :nomatch,
-          do: {message, match}
-
-    if candidates == [] do
-      nil
-    else
-      {message, _match} = Enum.max_by(candidates, fn {_t, {:match, distance}} -> distance end)
-      message
     end
   end
 
