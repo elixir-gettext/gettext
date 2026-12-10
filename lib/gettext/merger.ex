@@ -210,7 +210,18 @@ defmodule Gettext.Merger do
   """
   def new_po_file(po_file, %Messages{} = pot, locale, opts)
       when is_binary(locale) and is_list(opts) do
-    opts = put_plural_forms_opt(opts, pot, locale)
+    # Let the plural forms module read a given header, as it will when the PO file is compiled.
+    plural_info_source =
+      case opts[:plural_forms_header] do
+        header when is_binary(header) ->
+          %Messages{headers: headers_for_new_po_file(locale, header), messages: [], file: po_file}
+
+        _other ->
+          pot
+      end
+
+    opts = put_plural_forms_opt(opts, plural_info_source, locale)
+
     plural_forms = Keyword.fetch!(opts, :plural_forms)
     plural_forms_header = Keyword.fetch!(opts, :plural_forms_header)
 
