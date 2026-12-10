@@ -679,13 +679,13 @@ defmodule Gettext.MergerTest do
     msgstr[1] ""
     """)
 
-    opts = [plural_forms_header: "nplurals=3; plural=n==0 ? 0 : n > 1;"]
+    opts = [plural_forms_header: "not a plural forms header"]
     {new_po, _stats} = Merger.new_po_file(new_po_path, pot_path, "it", opts ++ @opts)
 
     assert new_po.headers == [
              "",
              "Language: it\n",
-             "Plural-Forms: nplurals=3; plural=n==0 ? 0 : n > 1;\n"
+             "Plural-Forms: not a plural forms header\n"
            ]
 
     assert [%Message.Plural{} = plural_message] = new_po.messages

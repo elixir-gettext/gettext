@@ -216,18 +216,22 @@ defmodule Mix.Tasks.Gettext.MergeTest do
     msgstr ""
     """)
 
-    output =
-      capture_io(fn ->
-        run([
-          tmp_dir,
-          "--locale",
-          "it",
-          "--plural-forms-header",
-          "nplurals=3; plural=n==0 ? 0 : n > 1;"
-        ])
+    # The default plural forms module can't parse this header and warns about it.
+    {output, warning} =
+      with_io(:stderr, fn ->
+        capture_io(fn ->
+          run([
+            tmp_dir,
+            "--locale",
+            "it",
+            "--plural-forms-header",
+            "nplurals=3; plural=n==0 ? 0 : n > 1;"
+          ])
+        end)
       end)
 
     assert output =~ ~r{Wrote .*/it/LC_MESSAGES/new.po}
+    assert warning =~ ~s(Plural-Forms headers in the form "nplurals=<int>")
 
     assert File.read!(Path.join(tmp_dir, "it/LC_MESSAGES/new.po")) =~ ~S"""
            msgid ""
@@ -274,6 +278,61 @@ defmodule Mix.Tasks.Gettext.MergeTest do
            msgstr[0] ""
            msgstr[1] ""
            msgstr[2] ""
+           """
+  end
+
+  defmodule FormsHeaderPlural do
+    @behaviour Gettext.Plural
+
+    @impl true
+    def init(%{plural_forms_header: "forms=" <> count}), do: String.to_integer(count)
+    def init(%{locale: locale}), do: locale
+
+    @impl true
+    def nplurals(count) when is_integer(count), do: count
+    def nplurals(locale), do: Gettext.Plural.nplurals(locale)
+
+    @impl true
+    def plural(_plural_info, _count), do: 0
+  end
+
+  @tag :tmp_dir
+  test "passing a dir and a --locale opt will create PO files with as many plural forms as the app env plural forms module reads from the custom header",
+       %{tmp_dir: tmp_dir} do
+    previous = Application.fetch_env(:gettext, :plural_forms)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, plural_mod} -> Application.put_env(:gettext, :plural_forms, plural_mod)
+        :error -> Application.delete_env(:gettext, :plural_forms)
+      end
+    end)
+
+    Application.put_env(:gettext, :plural_forms, FormsHeaderPlural)
+
+    write_file(Path.join(tmp_dir, "new.pot"), """
+    msgid "item"
+    msgid_plural "items"
+    msgstr[0] ""
+    msgstr[1] ""
+    """)
+
+    capture_io(fn ->
+      run([tmp_dir, "--locale", "it", "--plural-forms-header", "forms=4"])
+    end)
+
+    assert File.read!(Path.join(tmp_dir, "it/LC_MESSAGES/new.po")) =~ ~S"""
+           msgid ""
+           msgstr ""
+           "Language: it\n"
+           "Plural-Forms: forms=4\n"
+
+           msgid "item"
+           msgid_plural "items"
+           msgstr[0] ""
+           msgstr[1] ""
+           msgstr[2] ""
+           msgstr[3] ""
            """
   end
 
